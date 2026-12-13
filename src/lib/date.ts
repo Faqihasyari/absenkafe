@@ -1,4 +1,5 @@
 const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 const TIME_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)$/;
@@ -72,10 +73,44 @@ export function diffMinutes(later: Date, earlier: Date): number {
   return Math.floor((later.getTime() - earlier.getTime()) / 60000);
 }
 
+export function addDaysToDateString(dateStr: string, days: number): string {
+  const noon = combineWib(dateStr, "12:00", 0);
+  return toWorkDate(new Date(noon.getTime() + days * DAY_MS));
+}
+
+/**
+ * Mengembalikan tanggal Senin ("YYYY-MM-DD" WIB) dari minggu yang memuat dateStr.
+ * Jika dateStr kosong atau tidak valid, memakai tanggal hari ini (WIB).
+ */
+export function getMondayOfWeekWib(dateStr?: string): string {
+  const baseDate =
+    dateStr && isValidDateString(dateStr) ? dateStr : toWorkDate(new Date());
+  const noon = combineWib(baseDate, "12:00", 0);
+  const shiftedDay = new Date(noon.getTime() + WIB_OFFSET_MS).getUTCDay();
+  const diffToMonday = shiftedDay === 0 ? -6 : 1 - shiftedDay;
+  return addDaysToDateString(baseDate, diffToMonday);
+}
+
+/**
+ * Mengembalikan 7 tanggal berurutan ("YYYY-MM-DD") dimulai dari tanggal Senin.
+ */
+export function getWeekDates(mondayStr: string): string[] {
+  return Array.from({ length: 7 }, (_, i) =>
+    addDaysToDateString(mondayStr, i)
+  );
+}
+
 const dateFormatterId = new Intl.DateTimeFormat("id-ID", {
   day: "numeric",
   month: "long",
   year: "numeric",
+  timeZone: "Asia/Jakarta",
+});
+
+const shortDayDateFormatterId = new Intl.DateTimeFormat("id-ID", {
+  weekday: "short",
+  day: "numeric",
+  month: "short",
   timeZone: "Asia/Jakarta",
 });
 
@@ -90,6 +125,10 @@ export function formatDateId(value: Date | string): string {
   const date =
     typeof value === "string" ? combineWib(value, "12:00", 0) : value;
   return dateFormatterId.format(date);
+}
+
+export function formatShortDayDateId(dateStr: string): string {
+  return shortDayDateFormatterId.format(combineWib(dateStr, "12:00", 0));
 }
 
 export function formatTimeWib(instant: Date): string {
