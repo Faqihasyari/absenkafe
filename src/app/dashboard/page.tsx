@@ -1,7 +1,9 @@
 import {
   ArrowRight,
   Building2,
+  CalendarDays,
   CalendarRange,
+  CheckSquare,
   Clock,
   MapPin,
   Users,
@@ -42,6 +44,18 @@ const SHORTCUTS = [
     description: "Susun roster shift mingguan per karyawan dan cabang.",
     href: "/dashboard/jadwal",
     icon: CalendarRange,
+  },
+  {
+    title: "Rekap Absensi",
+    description: "Pantau jam masuk/pulang, keterlambatan, dan foto audit.",
+    href: "/dashboard/absensi",
+    icon: CheckSquare,
+  },
+  {
+    title: "Persetujuan Izin",
+    description: "Tinjau pengajuan sakit, izin, dan cuti beserta foto bukti.",
+    href: "/dashboard/izin",
+    icon: CalendarDays,
   },
   {
     title: "Profil Bisnis",
