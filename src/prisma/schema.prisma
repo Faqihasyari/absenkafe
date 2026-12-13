@@ -1,0 +1,274 @@
+// src/prisma/schema.prisma
+
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+// ---------------------------------------------------------------------------
+// Company — induk multi-tenant (satu baris = satu bisnis/kafe)
+// status: "ACTIVE" | "SUSPENDED"
+// ---------------------------------------------------------------------------
+model Company {
+  id        String   @id @default(cuid())
+  name      String
+  status    String   @default("ACTIVE")
+  createdAt DateTime @default(now())
+
+  branches       Branch[]
+  users          User[]
+  shifts         Shift[]
+  shiftSchedules ShiftSchedule[]
+  attendances    Attendance[]
+  leaveRequests  LeaveRequest[]
+  payrollRule    PayrollRule?
+  payrollPeriods PayrollPeriod[]
+  payslips       Payslip[]
+}
+
+// ---------------------------------------------------------------------------
+// Branch — cabang/outlet. 1 atau banyak per Company.
+// ---------------------------------------------------------------------------
+model Branch {
+  id           String   @id @default(cuid())
+  companyId    String
+  name         String
+  address      String
+  latitude     Float
+  longitude    Float
+  radiusMeters Int      @default(50)
+  createdAt    DateTime @default(now())
+
+  company        Company         @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  users          User[]
+  shiftSchedules ShiftSchedule[]
+  attendances    Attendance[]
+
+  @@index([companyId])
+}
+
+// ---------------------------------------------------------------------------
+// User — seluruh akun (Super Admin, Owner, Karyawan)
+// role:       "SUPER_ADMIN" | "OWNER" | "EMPLOYEE"
+// salaryType: "MONTHLY" | "DAILY"   (hanya bermakna untuk EMPLOYEE)
+// companyId:  null untuk SUPER_ADMIN
+// phone:      format 628... (untuk wa.me); null untuk akun tanpa nomor
+// ---------------------------------------------------------------------------
+model User {
+  id             String   @id @default(cuid())
+  companyId      String?
+  branchId       String?
+  name           String
+  email          String   @unique
+  passwordHash   String
+  phone          String?
+  role           String   @default("EMPLOYEE")
+  salaryType     String   @default("MONTHLY")
+  baseSalary     Int      @default(0)
+  dailyAllowance Int      @default(0)
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+
+  company        Company?        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  branch         Branch?         @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  shiftSchedules ShiftSchedule[]
+  attendances    Attendance[]
+  leaveRequests  LeaveRequest[]
+  payslips       Payslip[]
+
+  @@index([companyId, role])
+  @@index([branchId])
+}
+
+// ---------------------------------------------------------------------------
+// Shift — master jam kerja. isOvernight = true untuk shift lintas hari
+// (endTime lebih kecil dari startTime, contoh 22:00 -> 06:00).
+// ---------------------------------------------------------------------------
+model Shift {
+  id          String   @id @default(cuid())
+  companyId   String
+  name        String
+  startTime   String // "HH:mm"
+  endTime     String // "HH:mm"
+  isOvernight Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  company        Company         @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  shiftSchedules ShiftSchedule[]
+
+  @@index([companyId])
+}
+
+// ---------------------------------------------------------------------------
+// ShiftSchedule — roster dinamis: 1 karyawan = maksimal 1 shift per hari.
+// workDate: "YYYY-MM-DD" (tanggal MULAI shift)
+// ---------------------------------------------------------------------------
+model ShiftSchedule {
+  id        String @id @default(cuid())
+  companyId String
+  userId    String
+  shiftId   String
+  branchId  String
+  workDate  String // "YYYY-MM-DD"
+
+  company     Company      @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  user        User         @relation(fields: [userId], references: [id], onDelete: Restrict)
+  shift       Shift        @relation(fields: [shiftId], references: [id], onDelete: Restrict)
+  branch      Branch       @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  attendances Attendance[]
+
+  @@unique([userId, workDate])
+  @@index([companyId, workDate])
+  @@index([shiftId])
+  @@index([branchId])
+}
+
+// ---------------------------------------------------------------------------
+// Attendance — catatan absen harian.
+// workDate: tanggal absen MASUK (untuk shift lintas hari tetap tanggal mulai).
+// overtimeStatus: "NONE" | "PENDING" | "APPROVED" | "REJECTED"
+// ---------------------------------------------------------------------------
+model Attendance {
+  id               String    @id @default(cuid())
+  companyId        String
+  userId           String
+  branchId         String
+  shiftScheduleId  String?
+  workDate         String // "YYYY-MM-DD"
+  clockInAt        DateTime
+  clockOutAt       DateTime?
+  clockInPhotoUrl  String
+  clockOutPhotoUrl String?
+  clockInLat       Float
+  clockInLng       Float
+  lateMinutes      Int       @default(0)
+  overtimeMinutes  Int       @default(0)
+  overtimeStatus   String    @default("NONE")
+  createdAt        DateTime  @default(now())
+
+  company       Company        @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  user          User           @relation(fields: [userId], references: [id], onDelete: Restrict)
+  branch        Branch         @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  shiftSchedule ShiftSchedule? @relation(fields: [shiftScheduleId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, workDate])
+  @@index([companyId, workDate])
+  @@index([companyId, overtimeStatus])
+  @@index([userId, clockInAt])
+  @@index([branchId])
+  @@index([shiftScheduleId])
+}
+
+// ---------------------------------------------------------------------------
+// LeaveRequest — pengajuan izin/sakit/cuti.
+// type:   "SICK" | "PERMIT" | "LEAVE"
+// status: "PENDING" | "APPROVED" | "REJECTED"
+// startDate/endDate: "YYYY-MM-DD"
+// reviewedBy: userId Owner yang memutuskan (tanpa relasi Prisma; diisi server)
+// ---------------------------------------------------------------------------
+model LeaveRequest {
+  id            String   @id @default(cuid())
+  companyId     String
+  userId        String
+  type          String
+  startDate     String // "YYYY-MM-DD"
+  endDate       String // "YYYY-MM-DD"
+  reason        String
+  attachmentUrl String
+  status        String   @default("PENDING")
+  reviewedBy    String?
+  createdAt     DateTime @default(now())
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([companyId, status])
+  @@index([userId])
+}
+
+// ---------------------------------------------------------------------------
+// PayrollRule — aturan telat & lembur dinamis. Tepat 1 baris per Company.
+// latePenaltyType: "FLAT_PER_EVENT" | "PER_MINUTE"
+// ---------------------------------------------------------------------------
+model PayrollRule {
+  id                  String @id @default(cuid())
+  companyId           String @unique
+  lateGraceMinutes    Int    @default(0)
+  latePenaltyType     String @default("FLAT_PER_EVENT")
+  latePenaltyAmount   Int    @default(0)
+  overtimeRatePerHour Int    @default(0)
+  overtimeMinMinutes  Int    @default(30)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+}
+
+// ---------------------------------------------------------------------------
+// PayrollPeriod — periode penggajian bulanan atau kustom.
+// status: "DRAFT" | "FINALIZED"
+// startDate/endDate: "YYYY-MM-DD" (inklusif)
+// ---------------------------------------------------------------------------
+model PayrollPeriod {
+  id        String   @id @default(cuid())
+  companyId String
+  name      String // contoh: "Oktober 2026"
+  startDate String // "YYYY-MM-DD"
+  endDate   String // "YYYY-MM-DD"
+  status    String   @default("DRAFT")
+  createdAt DateTime @default(now())
+
+  company  Company   @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  payslips Payslip[]
+
+  @@index([companyId, status])
+}
+
+// ---------------------------------------------------------------------------
+// Payslip — slip gaji per karyawan per periode.
+// publicToken: UUID acak untuk tautan /slip/[token]
+// manualAdjustment = total PayslipItem EARNING - total PayslipItem DEDUCTION
+// ---------------------------------------------------------------------------
+model Payslip {
+  id                  String   @id @default(cuid())
+  companyId           String
+  payrollPeriodId     String
+  userId              String
+  publicToken         String   @unique @default(uuid())
+  totalPresentDays    Int      @default(0)
+  basePay             Int      @default(0)
+  totalAllowance      Int      @default(0)
+  totalOvertimePay    Int      @default(0)
+  totalLateDeduction  Int      @default(0)
+  manualAdjustment    Int      @default(0)
+  netPay              Int      @default(0)
+  createdAt           DateTime @default(now())
+
+  company       Company       @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  payrollPeriod PayrollPeriod @relation(fields: [payrollPeriodId], references: [id], onDelete: Restrict)
+  user          User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+  items         PayslipItem[]
+
+  @@unique([payrollPeriodId, userId])
+  @@index([companyId])
+  @@index([userId])
+}
+
+// ---------------------------------------------------------------------------
+// PayslipItem — komponen manual (bonus, uang transport tambahan, kasbon, denda).
+// type: "EARNING" | "DEDUCTION"
+// amount: selalu positif; arah (tambah/kurang) ditentukan oleh type.
+// ---------------------------------------------------------------------------
+model PayslipItem {
+  id        String @id @default(cuid())
+  payslipId String
+  label     String
+  type      String
+  amount    Int
+
+  payslip Payslip @relation(fields: [payslipId], references: [id], onDelete: Cascade)
+
+  @@index([payslipId])
+}
