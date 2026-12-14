@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { defineConfig, env } from "prisma/config";
+import { defineConfig } from "prisma/config";
 
 const envPath = path.resolve(process.cwd(), ".env");
 if (existsSync(envPath) && typeof process.loadEnvFile === "function") {
@@ -14,6 +14,9 @@ export default defineConfig({
     seed: "tsx src/prisma/seed.ts",
   },
   datasource: {
-    url: env("DATABASE_URL"),
+    url:
+      process.env.DATABASE_URL ||
+      process.env.TURSO_DATABASE_URL ||
+      "file:./dev.db",
   },
 });
