@@ -9,15 +9,6 @@ export const proxy = auth((req) => {
   const { pathname } = req.nextUrl;
   const user = req.auth?.user;
 
-  if (pathname === "/login" || pathname.startsWith("/login/")) {
-    if (user?.role && ROLE_HOME[user.role as Role]) {
-      return NextResponse.redirect(
-        new URL(ROLE_HOME[user.role as Role], req.url)
-      );
-    }
-    return NextResponse.next();
-  }
-
   if (pathname === "/suspended" || pathname.startsWith("/suspended/")) {
     if (!user) {
       return NextResponse.redirect(new URL("/login", req.url));

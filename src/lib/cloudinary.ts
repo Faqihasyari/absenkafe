@@ -1,7 +1,11 @@
 import { v2 as cloudinary } from "cloudinary";
-import type { UploadPurpose } from "@/lib/constants";
+import { UPLOAD_PURPOSE, type UploadPurpose } from "@/lib/constants";
 
 const OPTIMIZE_SEGMENT = "f_auto,q_auto,w_800,c_limit";
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
 
 function getCloudinaryConfig() {
   const cloudName = process.env.CLOUDINARY_CLOUD_NAME?.trim();
@@ -24,6 +28,49 @@ function getCloudinaryConfig() {
   return cloudName;
 }
 
+export type SupportedImageMime = "image/jpeg" | "image/png" | "image/webp";
+
+/**
+ * Memeriksa magic bytes buffer agar tipe berkas benar-benar JPEG, PNG, atau WebP
+ * dan tidak hanya mengandalkan header Content-Type dari klien.
+ */
+export function detectImageMimeFromBuffer(
+  buffer: Buffer
+): SupportedImageMime | null {
+  if (
+    buffer.length >= 3 &&
+    buffer[0] === 0xff &&
+    buffer[1] === 0xd8 &&
+    buffer[2] === 0xff
+  ) {
+    return "image/jpeg";
+  }
+
+  if (
+    buffer.length >= 8 &&
+    buffer[0] === 0x89 &&
+    buffer[1] === 0x50 &&
+    buffer[2] === 0x4e &&
+    buffer[3] === 0x47 &&
+    buffer[4] === 0x0d &&
+    buffer[5] === 0x0a &&
+    buffer[6] === 0x1a &&
+    buffer[7] === 0x0a
+  ) {
+    return "image/png";
+  }
+
+  if (
+    buffer.length >= 12 &&
+    buffer.subarray(0, 4).toString("ascii") === "RIFF" &&
+    buffer.subarray(8, 12).toString("ascii") === "WEBP"
+  ) {
+    return "image/webp";
+  }
+
+  return null;
+}
+
 export function buildOptimizedUrl(secureUrl: string): string {
   const marker = "/upload/";
   const idx = secureUrl.indexOf(marker);
@@ -44,15 +91,31 @@ export function isValidTenantCloudinaryUrl(
   const cloudName = process.env.CLOUDINARY_CLOUD_NAME?.trim();
   if (!cloudName || !companyId) return false;
 
-  const expectedPrefix = `https://res.cloudinary.com/${cloudName}/`;
-  if (!url.startsWith(expectedPrefix)) return false;
+  if (
+    /[?#\s\\]/.test(url) ||
+    url.includes("..") ||
+    /%2e|%2f|%5c/i.test(url)
+  ) {
+    return false;
+  }
 
   try {
     const parsed = new URL(url);
-    return (
-      !parsed.pathname.includes("..") &&
-      parsed.pathname.includes(`/absenkafe/${companyId}/`)
+    if (
+      parsed.protocol !== "https:" ||
+      parsed.hostname !== "res.cloudinary.com" ||
+      parsed.search !== "" ||
+      parsed.hash !== ""
+    ) {
+      return false;
+    }
+
+    const purposes = `${escapeRegExp(UPLOAD_PURPOSE.ATTENDANCE_PHOTO)}|${escapeRegExp(UPLOAD_PURPOSE.LEAVE_PROOF)}`;
+    const pattern = new RegExp(
+      `^/${escapeRegExp(cloudName)}/image/upload/(?:${escapeRegExp(OPTIMIZE_SEGMENT)}/)?(?:v\\d+/)?absenkafe/${escapeRegExp(companyId)}/(?:${purposes})/[a-zA-Z0-9_-]+\\.(?:jpg|jpeg|png|webp)$`
     );
+
+    return pattern.test(parsed.pathname);
   } catch {
     return false;
   }
@@ -77,6 +140,7 @@ export async function uploadImageBuffer(
         folder,
         public_id: publicId,
         resource_type: "image",
+        allowed_formats: ["jpg", "jpeg", "png", "webp"],
         transformation: [{ width: 800, crop: "limit" }],
       },
       (error, result) => {

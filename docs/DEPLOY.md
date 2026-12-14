@@ -35,13 +35,14 @@ Simpan kedua nilai tersebut:
 - `TURSO_AUTH_TOKEN`: token JWT panjang dari perintah kedua
 
 ### 1.2 Terapkan Migrasi Skema Prisma ke Turso
-Jalankan file migrasi SQL awal langsung ke shell Turso (jangan gunakan `prisma migrate reset` pada database produksi):
+Jalankan seluruh file migrasi SQL secara berurutan langsung ke shell Turso (jangan gunakan `prisma migrate reset` pada database produksi):
 
 ```bash
 turso db shell absenkafe < src/prisma/migrations/20261213070750_init/migration.sql
+turso db shell absenkafe < src/prisma/migrations/20261214142035_add_user_session_version/migration.sql
 ```
 
-*(Jika di masa depan Anda menambah migrasi baru di lokal, terapkan file `migration.sql` baru tersebut dengan cara yang sama ke `turso db shell absenkafe`.)*
+*(Pastikan setiap file `migration.sql` di dalam `src/prisma/migrations/` diterapkan berurutan sesuai timestamp foldernya.)*
 
 Verifikasi tabel sudah terbentuk:
 

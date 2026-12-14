@@ -16,6 +16,8 @@ import { formatDateId } from "@/lib/date";
 import { formatRupiah } from "@/lib/format";
 import { getFinalizedPayslipByToken } from "@/lib/public-payslip";
 
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: "Slip Gaji | AbsenKafe",
   robots: {

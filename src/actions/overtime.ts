@@ -20,6 +20,7 @@ export async function reviewOvertime(
   if (!ctx.companyId) {
     return { ok: false, message: "Sesi tidak valid." };
   }
+  const companyId = ctx.companyId;
 
   const parsed = reviewOvertimeSchema.safeParse({ attendanceId, status });
   if (!parsed.success) {
@@ -27,63 +28,71 @@ export async function reviewOvertime(
   }
 
   try {
-    const attendance = await prisma.attendance.findFirst({
-      where: {
-        id: parsed.data.attendanceId,
-        companyId: ctx.companyId,
-      },
-      select: {
-        id: true,
-        workDate: true,
-        overtimeStatus: true,
-      },
+    const result = await prisma.$transaction(async (tx) => {
+      const attendance = await tx.attendance.findFirst({
+        where: {
+          id: parsed.data.attendanceId,
+          companyId,
+        },
+        select: {
+          id: true,
+          workDate: true,
+          overtimeStatus: true,
+        },
+      });
+
+      if (!attendance) {
+        return { ok: false as const, message: "Data tidak ditemukan." };
+      }
+
+      if (attendance.overtimeStatus !== OVERTIME_STATUS.PENDING) {
+        return {
+          ok: false as const,
+          message: "Status lembur sudah diputuskan sebelumnya.",
+        };
+      }
+
+      const finalizedPeriod = await tx.payrollPeriod.findFirst({
+        where: {
+          companyId,
+          status: PERIOD_STATUS.FINALIZED,
+          startDate: { lte: attendance.workDate },
+          endDate: { gte: attendance.workDate },
+        },
+        select: { id: true },
+      });
+
+      if (finalizedPeriod) {
+        return {
+          ok: false as const,
+          message:
+            "Periode payroll sudah difinalisasi. Status lembur tidak dapat diubah.",
+        };
+      }
+
+      const updated = await tx.attendance.updateMany({
+        where: {
+          id: attendance.id,
+          companyId,
+          overtimeStatus: OVERTIME_STATUS.PENDING,
+        },
+        data: {
+          overtimeStatus: parsed.data.status,
+        },
+      });
+
+      if (updated.count === 0) {
+        return {
+          ok: false as const,
+          message: "Status lembur sudah diputuskan sebelumnya.",
+        };
+      }
+
+      return { ok: true as const };
     });
 
-    if (!attendance) {
-      return { ok: false, message: "Data tidak ditemukan." };
-    }
-
-    if (attendance.overtimeStatus !== OVERTIME_STATUS.PENDING) {
-      return {
-        ok: false,
-        message: "Status lembur sudah diputuskan sebelumnya.",
-      };
-    }
-
-    const finalizedPeriod = await prisma.payrollPeriod.findFirst({
-      where: {
-        companyId: ctx.companyId,
-        status: PERIOD_STATUS.FINALIZED,
-        startDate: { lte: attendance.workDate },
-        endDate: { gte: attendance.workDate },
-      },
-      select: { id: true },
-    });
-
-    if (finalizedPeriod) {
-      return {
-        ok: false,
-        message:
-          "Periode payroll sudah difinalisasi. Status lembur tidak dapat diubah.",
-      };
-    }
-
-    const updated = await prisma.attendance.updateMany({
-      where: {
-        id: attendance.id,
-        companyId: ctx.companyId,
-        overtimeStatus: OVERTIME_STATUS.PENDING,
-      },
-      data: {
-        overtimeStatus: parsed.data.status,
-      },
-    });
-
-    if (updated.count === 0) {
-      return {
-        ok: false,
-        message: "Status lembur sudah diputuskan sebelumnya.",
-      };
+    if (!result.ok) {
+      return result;
     }
 
     revalidatePath("/dashboard/lembur");

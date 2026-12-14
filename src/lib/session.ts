@@ -16,34 +16,25 @@ export interface SessionContext {
   name: string;
 }
 
-/**
- * Guard otorisasi Lapis 2 & 3 untuk Server Component dan Server Action.
- * Memverifikasi sesi, peran, status akun, dan status tenant secara langsung ke database.
- */
-export async function requireRole(
+type VerifiedSessionResult =
+  | { ok: true; ctx: SessionContext }
+  | { ok: false; reason: "UNAUTHENTICATED" | "FORBIDDEN" | "INACTIVE" | "SUSPENDED"; redirectRole?: Role };
+
+async function verifySessionAgainstDb(
   allowedRoles: readonly Role[]
-): Promise<SessionContext> {
+): Promise<VerifiedSessionResult> {
   const session = await auth();
 
   if (!session?.user?.id || !session.user.role) {
-    redirect("/login");
+    return { ok: false, reason: "UNAUTHENTICATED" };
   }
 
   if (!allowedRoles.includes(session.user.role)) {
-    redirect(ROLE_HOME[session.user.role] ?? "/login");
-  }
-
-  if (session.user.role === ROLE.SUPER_ADMIN) {
     return {
-      userId: session.user.id,
-      role: ROLE.SUPER_ADMIN,
-      companyId: null,
-      name: session.user.name ?? "Super Admin",
+      ok: false,
+      reason: "FORBIDDEN",
+      redirectRole: session.user.role,
     };
-  }
-
-  if (!session.user.companyId) {
-    redirect("/login");
   }
 
   const dbUser = await prisma.user.findUnique({
@@ -53,6 +44,7 @@ export async function requireRole(
       name: true,
       role: true,
       isActive: true,
+      sessionVersion: true,
       companyId: true,
       company: {
         select: {
@@ -62,24 +54,81 @@ export async function requireRole(
     },
   });
 
-  if (!dbUser || !dbUser.companyId) {
-    redirect("/login");
+  if (!dbUser) {
+    return { ok: false, reason: "UNAUTHENTICATED" };
+  }
+
+  if (session.user.sessionVersion !== dbUser.sessionVersion) {
+    return { ok: false, reason: "UNAUTHENTICATED" };
+  }
+
+  const dbRole = dbUser.role as Role;
+  if (!allowedRoles.includes(dbRole)) {
+    return { ok: false, reason: "FORBIDDEN", redirectRole: dbRole };
   }
 
   if (!dbUser.isActive) {
-    redirect("/suspended?alasan=akun");
+    return { ok: false, reason: "INACTIVE" };
+  }
+
+  if (dbRole === ROLE.SUPER_ADMIN) {
+    return {
+      ok: true,
+      ctx: {
+        userId: dbUser.id,
+        role: ROLE.SUPER_ADMIN,
+        companyId: null,
+        name: dbUser.name,
+      },
+    };
+  }
+
+  if (!dbUser.companyId) {
+    return { ok: false, reason: "UNAUTHENTICATED" };
   }
 
   if (!dbUser.company || dbUser.company.status !== COMPANY_STATUS.ACTIVE) {
-    redirect("/suspended?alasan=tenant");
+    return { ok: false, reason: "SUSPENDED" };
   }
 
   return {
-    userId: dbUser.id,
-    role: dbUser.role as Role,
-    companyId: dbUser.companyId,
-    name: dbUser.name,
+    ok: true,
+    ctx: {
+      userId: dbUser.id,
+      role: dbRole,
+      companyId: dbUser.companyId,
+      name: dbUser.name,
+    },
   };
+}
+
+/**
+ * Guard otorisasi Lapis 2 & 3 untuk Server Component dan Server Action.
+ * Memverifikasi sesi, peran, sessionVersion, status akun, dan status tenant secara langsung ke database.
+ */
+export async function requireRole(
+  allowedRoles: readonly Role[]
+): Promise<SessionContext> {
+  const result = await verifySessionAgainstDb(allowedRoles);
+
+  if (result.ok) {
+    return result.ctx;
+  }
+
+  switch (result.reason) {
+    case "UNAUTHENTICATED":
+      redirect("/login");
+    case "FORBIDDEN":
+      redirect(
+        result.redirectRole
+          ? ROLE_HOME[result.redirectRole] ?? "/login"
+          : "/login"
+      );
+    case "INACTIVE":
+      redirect("/suspended?alasan=akun");
+    case "SUSPENDED":
+      redirect("/suspended?alasan=tenant");
+  }
 }
 
 /**
@@ -91,106 +140,47 @@ export async function requireApiRole(
   | { ok: true; session: SessionContext }
   | { ok: false; response: NextResponse<{ message: string }> }
 > {
-  const session = await auth();
+  const result = await verifySessionAgainstDb(allowedRoles);
 
-  if (!session?.user?.id || !session.user.role) {
-    return {
-      ok: false,
-      response: NextResponse.json(
-        { message: "Sesi tidak ditemukan. Silakan masuk kembali." },
-        { status: 401 }
-      ),
-    };
+  if (result.ok) {
+    return { ok: true, session: result.ctx };
   }
 
-  if (!allowedRoles.includes(session.user.role)) {
-    return {
-      ok: false,
-      response: NextResponse.json(
-        { message: "Anda tidak memiliki izin untuk mengakses fitur ini." },
-        { status: 403 }
-      ),
-    };
+  switch (result.reason) {
+    case "UNAUTHENTICATED":
+      return {
+        ok: false,
+        response: NextResponse.json(
+          { message: "Sesi tidak ditemukan atau telah berakhir. Silakan masuk kembali." },
+          { status: 401 }
+        ),
+      };
+    case "FORBIDDEN":
+      return {
+        ok: false,
+        response: NextResponse.json(
+          { message: "Anda tidak memiliki izin untuk mengakses fitur ini." },
+          { status: 403 }
+        ),
+      };
+    case "INACTIVE":
+      return {
+        ok: false,
+        response: NextResponse.json(
+          { message: "Akun Anda tidak aktif. Silakan hubungi atasan Anda." },
+          { status: 403 }
+        ),
+      };
+    case "SUSPENDED":
+      return {
+        ok: false,
+        response: NextResponse.json(
+          {
+            message:
+              "Akses bisnis Anda sedang ditangguhkan. Silakan hubungi pengelola AbsenKafe.",
+          },
+          { status: 403 }
+        ),
+      };
   }
-
-  if (session.user.role === ROLE.SUPER_ADMIN) {
-    return {
-      ok: true,
-      session: {
-        userId: session.user.id,
-        role: ROLE.SUPER_ADMIN,
-        companyId: null,
-        name: session.user.name ?? "Super Admin",
-      },
-    };
-  }
-
-  if (!session.user.companyId) {
-    return {
-      ok: false,
-      response: NextResponse.json(
-        { message: "Sesi tidak valid. Silakan masuk kembali." },
-        { status: 401 }
-      ),
-    };
-  }
-
-  const dbUser = await prisma.user.findUnique({
-    where: { id: session.user.id },
-    select: {
-      id: true,
-      name: true,
-      role: true,
-      isActive: true,
-      companyId: true,
-      company: {
-        select: {
-          status: true,
-        },
-      },
-    },
-  });
-
-  if (!dbUser || !dbUser.companyId) {
-    return {
-      ok: false,
-      response: NextResponse.json(
-        { message: "Sesi tidak valid. Silakan masuk kembali." },
-        { status: 401 }
-      ),
-    };
-  }
-
-  if (!dbUser.isActive) {
-    return {
-      ok: false,
-      response: NextResponse.json(
-        { message: "Akun Anda tidak aktif. Silakan hubungi atasan Anda." },
-        { status: 403 }
-      ),
-    };
-  }
-
-  if (!dbUser.company || dbUser.company.status !== COMPANY_STATUS.ACTIVE) {
-    return {
-      ok: false,
-      response: NextResponse.json(
-        {
-          message:
-            "Akses bisnis Anda sedang ditangguhkan. Silakan hubungi pengelola AbsenKafe.",
-        },
-        { status: 403 }
-      ),
-    };
-  }
-
-  return {
-    ok: true,
-    session: {
-      userId: dbUser.id,
-      role: dbUser.role as Role,
-      companyId: dbUser.companyId,
-      name: dbUser.name,
-    },
-  };
 }

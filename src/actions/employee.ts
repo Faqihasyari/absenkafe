@@ -195,7 +195,9 @@ export async function updateEmployee(
         salaryType: parsed.data.salaryType,
         baseSalary: parsed.data.baseSalary,
         dailyAllowance: parsed.data.dailyAllowance,
-        ...(passwordHash ? { passwordHash } : {}),
+        ...(passwordHash
+          ? { passwordHash, sessionVersion: { increment: 1 } }
+          : {}),
       },
     });
 

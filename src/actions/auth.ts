@@ -36,6 +36,13 @@ export async function loginAction(
     });
   } catch (error) {
     if (error instanceof CredentialsSignin) {
+      if (error.code === "rate_limited") {
+        return {
+          ok: false,
+          message:
+            "Terlalu banyak percobaan login gagal. Silakan coba lagi dalam beberapa menit.",
+        };
+      }
       if (error.code === "akun_nonaktif") {
         return {
           ok: false,

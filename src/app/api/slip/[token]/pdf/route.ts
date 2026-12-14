@@ -33,6 +33,8 @@ export async function GET(_request: Request, context: RouteContext) {
         "Content-Type": "application/pdf",
         "Content-Disposition": `attachment; filename="${filename}"`,
         "Cache-Control": "no-store",
+        "X-Robots-Tag": "noindex, nofollow",
+        "X-Content-Type-Options": "nosniff",
       },
     });
   } catch (error) {

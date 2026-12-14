@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { uploadImageBuffer } from "@/lib/cloudinary";
+import {
+  detectImageMimeFromBuffer,
+  uploadImageBuffer,
+} from "@/lib/cloudinary";
 import { ROLE, UPLOAD_PURPOSE } from "@/lib/constants";
 import { requireApiRole } from "@/lib/session";
 
@@ -64,6 +67,17 @@ export async function POST(request: Request) {
     }
 
     const buffer = Buffer.from(await file.arrayBuffer());
+    const detectedMime = detectImageMimeFromBuffer(buffer);
+    if (!detectedMime) {
+      return NextResponse.json(
+        {
+          message:
+            "Isi berkas bukan gambar JPEG, PNG, atau WebP yang valid.",
+        },
+        { status: 415 }
+      );
+    }
+
     const url = await uploadImageBuffer(buffer, {
       companyId: session.companyId,
       userId: session.userId,

@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { LoginForm } from "@/components/login-form";
 import {
   Card,
@@ -6,8 +7,26 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { auth } from "@/lib/auth";
+import { ROLE_HOME, type Role } from "@/lib/constants";
+import { prisma } from "@/lib/prisma";
 
-export default function LoginPage() {
+export default async function LoginPage() {
+  const session = await auth();
+  if (session?.user?.id) {
+    const dbUser = await prisma.user.findUnique({
+      where: { id: session.user.id },
+      select: { role: true, sessionVersion: true },
+    });
+
+    if (dbUser && dbUser.sessionVersion === session.user.sessionVersion) {
+      const home = ROLE_HOME[dbUser.role as Role];
+      if (home) {
+        redirect(home);
+      }
+    }
+  }
+
   return (
     <main className="flex min-h-dvh items-center justify-center bg-stone-50 px-4 py-8">
       <div className="w-full max-w-sm space-y-6">

@@ -11,6 +11,7 @@ export const authConfig = {
   },
   session: {
     strategy: "jwt",
+    maxAge: 7 * 24 * 60 * 60, // 7 hari
   },
   providers: [],
   callbacks: {
@@ -19,6 +20,7 @@ export const authConfig = {
         token.userId = user.id as string;
         token.role = user.role;
         token.companyId = user.companyId;
+        token.sessionVersion = user.sessionVersion;
       }
       return token;
     },
@@ -27,6 +29,8 @@ export const authConfig = {
         session.user.id = (token.userId as string) ?? "";
         session.user.role = token.role as Role;
         session.user.companyId = (token.companyId ?? null) as string | null;
+        session.user.sessionVersion =
+          typeof token.sessionVersion === "number" ? token.sessionVersion : 0;
       }
       return session;
     },

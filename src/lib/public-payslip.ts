@@ -1,3 +1,4 @@
+import { z } from "zod";
 import {
   PAYSLIP_ITEM_TYPE,
   PERIOD_STATUS,
@@ -5,6 +6,12 @@ import {
   type SalaryType,
 } from "@/lib/constants";
 import { prisma } from "@/lib/prisma";
+
+const publicSlipTokenSchema = z.string().uuid();
+
+export function isValidPublicSlipToken(token: string): boolean {
+  return publicSlipTokenSchema.safeParse(token.trim()).success;
+}
 
 export interface PublicPayslipData {
   publicToken: string;
@@ -33,7 +40,7 @@ export async function getFinalizedPayslipByToken(
   token: string
 ): Promise<PublicPayslipData | null> {
   const cleanToken = token.trim();
-  if (!cleanToken) return null;
+  if (!isValidPublicSlipToken(cleanToken)) return null;
 
   const slip = await prisma.payslip.findFirst({
     where: {

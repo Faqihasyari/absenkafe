@@ -13,44 +13,41 @@ import { auth } from "@/lib/auth";
 import { COMPANY_STATUS, ROLE, ROLE_HOME, type Role } from "@/lib/constants";
 import { prisma } from "@/lib/prisma";
 
-type SuspendedSearchParams = Promise<{ alasan?: string }>;
-
-export default async function SuspendedPage({
-  searchParams,
-}: {
-  searchParams: SuspendedSearchParams;
-}) {
+export default async function SuspendedPage() {
   const session = await auth();
   if (!session?.user?.id || !session.user.role) {
     redirect("/login");
   }
 
-  if (session.user.role === ROLE.SUPER_ADMIN) {
-    redirect(ROLE_HOME.SUPER_ADMIN);
-  }
-
   const dbUser = await prisma.user.findUnique({
     where: { id: session.user.id },
     select: {
+      role: true,
       isActive: true,
+      sessionVersion: true,
       company: {
         select: { status: true },
       },
     },
   });
 
+  if (!dbUser || dbUser.sessionVersion !== session.user.sessionVersion) {
+    redirect("/login");
+  }
+
+  if (dbUser.role === ROLE.SUPER_ADMIN && dbUser.isActive) {
+    redirect(ROLE_HOME.SUPER_ADMIN);
+  }
+
   if (
-    dbUser &&
+    dbUser.role !== ROLE.SUPER_ADMIN &&
     dbUser.isActive &&
     dbUser.company?.status === COMPANY_STATUS.ACTIVE
   ) {
-    redirect(ROLE_HOME[session.user.role as Role] ?? "/login");
+    redirect(ROLE_HOME[dbUser.role as Role] ?? "/login");
   }
 
-  const params = await searchParams;
-  const isAccountInactive =
-    (dbUser !== null && !dbUser.isActive) || params.alasan === "akun";
-
+  const isAccountInactive = !dbUser.isActive;
   const message = isAccountInactive
     ? "Akun Anda tidak aktif. Silakan hubungi atasan Anda."
     : "Akses bisnis Anda sedang ditangguhkan. Silakan hubungi pengelola AbsenKafe.";

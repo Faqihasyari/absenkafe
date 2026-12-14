@@ -215,7 +215,10 @@ export async function resetOwnerPassword(
         companyId: parsed.data.tenantId,
         role: ROLE.OWNER,
       },
-      data: { passwordHash },
+      data: {
+        passwordHash,
+        sessionVersion: { increment: 1 },
+      },
     });
 
     if (updated.count === 0) {
