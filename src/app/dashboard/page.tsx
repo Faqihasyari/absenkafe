@@ -5,10 +5,13 @@ import {
   CalendarRange,
   CheckSquare,
   Clock,
+  FileSpreadsheet,
   MapPin,
+  Timer,
   Users,
 } from "lucide-react";
 import Link from "next/link";
+import { Badge } from "@/components/ui/badge";
 import {
   Card,
   CardContent,
@@ -16,7 +19,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { ROLE } from "@/lib/constants";
+import { OVERTIME_STATUS, REQUEST_STATUS, ROLE } from "@/lib/constants";
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/session";
 
@@ -58,6 +61,18 @@ const SHORTCUTS = [
     icon: CalendarDays,
   },
   {
+    title: "Persetujuan Lembur",
+    description: "Setujui atau tolak lembur karyawan sebelum hitung payroll.",
+    href: "/dashboard/lembur",
+    icon: Timer,
+  },
+  {
+    title: "Payroll & Slip Gaji",
+    description: "Hitung gaji, komponen manual, finalisasi, dan kirim ke WA.",
+    href: "/dashboard/payroll",
+    icon: FileSpreadsheet,
+  },
+  {
     title: "Profil Bisnis",
     description: "Perbarui nama bisnis yang tampil pada slip gaji.",
     href: "/dashboard/profil",
@@ -69,12 +84,24 @@ export default async function DashboardHomePage() {
   const ctx = await requireRole([ROLE.OWNER]);
   const companyId = ctx.companyId!;
 
-  const [branchCount, activeEmployeeCount, shiftCount] = await Promise.all([
+  const [
+    branchCount,
+    activeEmployeeCount,
+    shiftCount,
+    pendingLeaveCount,
+    pendingOvertimeCount,
+  ] = await Promise.all([
     prisma.branch.count({ where: { companyId } }),
     prisma.user.count({
       where: { companyId, role: ROLE.EMPLOYEE, isActive: true },
     }),
     prisma.shift.count({ where: { companyId } }),
+    prisma.leaveRequest.count({
+      where: { companyId, status: REQUEST_STATUS.PENDING },
+    }),
+    prisma.attendance.count({
+      where: { companyId, overtimeStatus: OVERTIME_STATUS.PENDING },
+    }),
   ]);
 
   return (
@@ -85,11 +112,11 @@ export default async function DashboardHomePage() {
         </h1>
         <p className="text-sm text-stone-600">
           Selamat datang, <span className="font-medium">{ctx.name}</span>.
-          Siapkan data cabang, shift, karyawan, dan jadwal operasional Anda.
+          Pantau operasional harian, persetujuan, dan penggajian bisnis Anda.
         </p>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <Card className="border-stone-200 transition-shadow duration-200 hover:shadow-md">
           <CardHeader className="pb-2">
             <CardDescription>Total Cabang</CardDescription>
@@ -114,11 +141,43 @@ export default async function DashboardHomePage() {
             </CardTitle>
           </CardHeader>
         </Card>
+
+        <Link href="/dashboard/izin" className="group block">
+          <Card className="h-full border-stone-200 transition-all duration-150 group-hover:border-amber-300 group-hover:shadow-md">
+            <CardHeader className="pb-2">
+              <div className="flex items-center justify-between">
+                <CardDescription>Izin Menunggu</CardDescription>
+                {pendingLeaveCount > 0 ? (
+                  <Badge className="bg-amber-100 text-amber-900">Perlu Aksi</Badge>
+                ) : null}
+              </div>
+              <CardTitle className="text-3xl font-bold text-amber-800 tabular-nums">
+                {pendingLeaveCount}
+              </CardTitle>
+            </CardHeader>
+          </Card>
+        </Link>
+
+        <Link href="/dashboard/lembur" className="group block">
+          <Card className="h-full border-stone-200 transition-all duration-150 group-hover:border-amber-300 group-hover:shadow-md">
+            <CardHeader className="pb-2">
+              <div className="flex items-center justify-between">
+                <CardDescription>Lembur Menunggu</CardDescription>
+                {pendingOvertimeCount > 0 ? (
+                  <Badge className="bg-amber-100 text-amber-900">Perlu Aksi</Badge>
+                ) : null}
+              </div>
+              <CardTitle className="text-3xl font-bold text-amber-800 tabular-nums">
+                {pendingOvertimeCount}
+              </CardTitle>
+            </CardHeader>
+          </Card>
+        </Link>
       </div>
 
       <div className="space-y-3">
         <h2 className="text-base font-semibold text-stone-900">
-          Menu Persiapan Data Master
+          Pintasan Menu
         </h2>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {SHORTCUTS.map((item) => {

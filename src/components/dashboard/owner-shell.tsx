@@ -52,8 +52,8 @@ const NAV_ITEMS: NavItem[] = [
   { label: "Jadwal", href: "/dashboard/jadwal", icon: CalendarRange },
   { label: "Absensi", href: "/dashboard/absensi", icon: CheckSquare },
   { label: "Izin", href: "/dashboard/izin", icon: CalendarDays },
-  { label: "Lembur", icon: Timer, comingSoon: true },
-  { label: "Payroll", icon: FileSpreadsheet, comingSoon: true },
+  { label: "Lembur", href: "/dashboard/lembur", icon: Timer },
+  { label: "Payroll", href: "/dashboard/payroll", icon: FileSpreadsheet },
 ];
 
 function NavContent({

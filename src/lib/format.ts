@@ -34,3 +34,35 @@ export function normalizePhone(raw: string): string | null {
 
   return PHONE_PATTERN.test(normalized) ? normalized : null;
 }
+
+/**
+ * Mengubah teks menjadi segmen nama berkas yang aman (huruf kecil, spasi -> "-", hanya a-z0-9-).
+ */
+export function slugifyFilenamePart(value: string): string {
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, "-")
+    .replace(/[^a-z0-9-]/g, "")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "");
+}
+
+export function getAppBaseUrl(): string {
+  const raw = process.env.NEXT_PUBLIC_APP_URL?.trim();
+  const base = raw && raw.length > 0 ? raw : "http://localhost:3000";
+  return base.replace(/\/+$/, "");
+}
+
+export function buildSlipWaUrl(input: {
+  phone: string;
+  employeeName: string;
+  periodName: string;
+  publicToken: string;
+  appUrl?: string;
+}): string {
+  const base = (input.appUrl ?? getAppBaseUrl()).replace(/\/+$/, "");
+  const slipUrl = `${base}/slip/${input.publicToken}`;
+  const message = `Halo ${input.employeeName}, berikut slip gaji Anda untuk periode ${input.periodName}. Silakan buka dan unduh PDF melalui tautan berikut: ${slipUrl}`;
+  return `https://wa.me/${input.phone}?text=${encodeURIComponent(message)}`;
+}
