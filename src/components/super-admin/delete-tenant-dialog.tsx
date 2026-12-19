@@ -2,7 +2,7 @@
 
 import { Loader2, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { startTransition as reactStartTransition, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { deleteEmptyTenant } from "@/actions/tenant";
 import {
@@ -39,8 +39,9 @@ export function DeleteTenantDialog({
       if (result.ok) {
         toast.success(result.message ?? "Bisnis berhasil dihapus.");
         setOpen(false);
-        router.push("/super-admin");
-        router.refresh();
+        reactStartTransition(() => {
+          router.push("/super-admin");
+        });
       } else {
         toast.error(result.message);
         setOpen(false);

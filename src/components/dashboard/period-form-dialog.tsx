@@ -2,7 +2,7 @@
 
 import { AlertCircle, Loader2, Pencil, Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useActionState, useState } from "react";
+import { startTransition, useActionState, useState } from "react";
 import { toast } from "sonner";
 import { createPeriod, updatePeriod } from "@/actions/payroll";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -70,7 +70,9 @@ export function PeriodFormDialog({
         toast.success(res.message ?? "Periode payroll dibuat.");
         setOpen(false);
         if (res.data?.id) {
-          router.push(`/dashboard/payroll/${res.data.id}`);
+          startTransition(() => {
+            router.push(`/dashboard/payroll/${res.data!.id}`);
+          });
         }
       } else {
         toast.error(res.message);

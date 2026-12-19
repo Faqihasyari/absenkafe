@@ -2,7 +2,7 @@
 
 import { Search } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { startTransition, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -40,7 +40,9 @@ export function EmployeeFilters({
       params.set("q", nextQuery.trim());
     }
     const qs = params.toString();
-    router.push(qs ? `/dashboard/karyawan?${qs}` : "/dashboard/karyawan");
+    startTransition(() => {
+      router.push(qs ? `/dashboard/karyawan?${qs}` : "/dashboard/karyawan");
+    });
   }
 
   return (

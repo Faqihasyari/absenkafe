@@ -3,7 +3,7 @@
 import { AlertCircle, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useEffect, useRef, useState, startTransition } from "react";
 import { toast } from "sonner";
 import { createTenant } from "@/actions/tenant";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -29,8 +29,9 @@ export function CreateTenantForm() {
 
     if (state.ok) {
       toast.success(state.message ?? "Bisnis dan akun Owner berhasil dibuat.");
-      router.push("/super-admin");
-      router.refresh();
+      startTransition(() => {
+        router.push("/super-admin");
+      });
     } else {
       toast.error(state.message);
     }
